@@ -1,0 +1,34 @@
+name: Windows test package for PR 484
+on:
+  push:
+    branches: [build/pr-484-windows]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 297ca4cfe04af741a2965b33021d77e7465c50b1
+          persist-credentials: false
+      - run: rustup toolchain install
+      - name: Build Windows distribution
+        run: ./scripts/build-launcher.ps1 -Package
+      - name: Verify runtime CLI and launcher assembly
+        run: |
+          $dir = Resolve-Path target/foxhound-windows-x64
+          & "$dir/victory.exe" --version
+          if ($LASTEXITCODE -ne 0) { throw 'runtime version check failed' }
+          & "$dir/victory.exe" run --help
+          if ($LASTEXITCODE -ne 0) { throw 'runtime command check failed' }
+          $app = [Reflection.AssemblyName]::GetAssemblyName("$dir/Foxhound.exe")
+          if ($app.Name -ne 'Foxhound') { throw 'unexpected launcher assembly' }
+          Get-FileHash "$dir/*.exe" | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: foxhound-pr484-297ca4c-windows-x64
+          path: target/foxhound-windows-x64/
+          if-no-files-found: error
+          retention-days: 14
